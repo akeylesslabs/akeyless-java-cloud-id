@@ -20,7 +20,7 @@ jobs:
         run: mvn -Drevision=${{github.ref_name}}  --batch-mode --update-snapshots verify
 
       - name: Setup JFrog CLI
-        uses: jfrog/setup-jfrog-cli@f748a0599171a192a2668afee8d0497f7c1069df
+        uses: jfrog/setup-jfrog-cli@49e6499259d3300095fb184a0f6c137d1d56693b
 
       - name: Upload artifacts to JFrog
         run: |
