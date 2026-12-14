@@ -30,7 +30,7 @@
 
     <properties>
         <fasterxml_version>2.22.1</fasterxml_version>
-        <netty_version>4.1.137.Final</netty_version>
+        <netty_version>4.2.21.Final</netty_version>
         <maven.compiler.source>8</maven.compiler.source>
         <maven.compiler.target>8</maven.compiler.target>
     </properties>
