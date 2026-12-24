@@ -6,6 +6,9 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - name: Checkout code
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -30,3 +33,61 @@ jobs:
            sed "s/\${revision}/${{github.ref_name}}/g" pom.xml >> target/cloudid-${{github.ref_name}}.pom
            cp target/*.pom ${{github.ref_name}}/.
            jfrog rt u "${{github.ref_name}}/*.pom" akeyless-java/io/akeyless/cloudid/  --url=https://akeyless.jfrog.io/artifactory --user=ci-user --password=${{ secrets.ARTIFACTORY_ACCESS_KEY }}
+
+      - name: Build catalog release payload
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          node - <<'EOF'
+          const fs = require('node:fs');
+          const path = require('node:path');
+
+          const tag = process.env.TAG;
+          const version = tag.replace(/^v/, '');
+          const base = `https://akeyless.jfrog.io/artifactory/akeyless-java/io/akeyless/cloudid/${tag}`;
+
+          const fmtSize = (bytes) => {
+            if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+            if (bytes >= 1024) return `${(bytes / 1024).toFixed(2)} KB`;
+            return `${bytes} bytes`;
+          };
+
+          const sizeOf = (file) => {
+            const p = path.join(tag, file);
+            return fs.existsSync(p) ? fmtSize(fs.statSync(p).size) : null;
+          };
+
+          const jar = `cloudid-${tag}.jar`;
+          const pom = `cloudid-${tag}.pom`;
+          const release = {
+            version,
+            date: new Date().toISOString().slice(0, 10),
+            summary: `Version ${version}`,
+            changes: [],
+            packages: {
+              java: [
+                { file: jar, label: 'JAR', href: `${base}/${jar}`, size: sizeOf(jar) },
+                { file: pom, label: 'POM', href: `${base}/${pom}`, size: sizeOf(pom) },
+              ],
+            },
+          };
+          fs.writeFileSync('release.json', `${JSON.stringify(release, null, 2)}\n`);
+          EOF
+
+      - name: Publish catalog entry (staging)
+        uses: akeylesslabs/publish-artifact-catalog-action@0eccb344770f50694749c0dd5c69dbf79e93c198 # v1.0.0
+        with:
+          bucket: ${{ secrets.ARTIFACT_CATALOG_STAGING_BUCKET }}
+          service_id: cloudid
+          workload_identity_provider: ${{ secrets.ARTIFACT_CATALOG_WIF_PROVIDER }}
+          service_account: ${{ secrets.ARTIFACT_CATALOG_STAGING_SA }}
+          release_file: release.json
+
+      - name: Publish catalog entry (production)
+        uses: akeylesslabs/publish-artifact-catalog-action@0eccb344770f50694749c0dd5c69dbf79e93c198 # v1.0.0
+        with:
+          bucket: ${{ secrets.ARTIFACT_CATALOG_PRODUCTION_BUCKET }}
+          service_id: cloudid
+          workload_identity_provider: ${{ secrets.ARTIFACT_CATALOG_WIF_PROVIDER }}
+          service_account: ${{ secrets.ARTIFACT_CATALOG_PRODUCTION_SA }}
+          release_file: release.json
